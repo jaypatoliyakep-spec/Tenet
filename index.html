@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#05070b">
+<title>ENTROPY — Reverse-Entropy Mirror</title>
+<style>
+:root{--bg:#05070b;--glass:rgba(10,14,22,0.62);--line:rgba(255,255,255,0.16);--text:#eef3f8;--muted:#9aa7b8;--ice:#8fe4ff;--amber:#f7b96b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#camVideo{display:none}
+#flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;transition:opacity .12s ease-out;z-index:3}
+header{position:fixed;top:0;left:0;right:0;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:5}
+.brand{font-size:12px;font-weight:800;letter-spacing:.34em;text-shadow:0 2px 14px #000}
+.brand small{display:block;font-size:8px;letter-spacing:.2em;color:var(--muted);font-weight:500;margin-top:3px}
+.pill{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:99px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);font-size:9px;letter-spacing:.12em;color:#d6e2ee}
+.dot{width:7px;height:7px;border-radius:50%;background:#6b778a;box-shadow:0 0 10px currentColor}
+.dot.live{background:#7cebc2;color:#7cebc2}
+.dot.rev{background:var(--ice);color:var(--ice)}
+.dot.warn{background:var(--amber);color:var(--amber)}
+#banner{position:fixed;top:64px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);text-align:center;font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:#e0ebf7;background:rgba(6,10,16,0.66);border:1px solid rgba(255,255,255,0.14);padding:6px 13px;border-radius:99px;backdrop-filter:blur(10px);pointer-events:none;z-index:5;transition:border-color .2s,color .2s}
+#banner.reversing{border-color:rgba(143,228,255,0.55);color:var(--ice)}
+#banner.shattered{border-color:rgba(247,185,107,0.55);color:var(--amber)}
+#handRing{position:fixed;width:44px;height:44px;border-radius:50%;border:2px solid var(--ice);box-shadow:0 0 18px rgba(143,228,255,0.45);transform:translate(-50%,-50%) scale(1);pointer-events:none;opacity:0;transition:opacity .15s,border-color .15s;z-index:4}
+#hud{position:fixed;bottom:0;left:0;right:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:9px;background:linear-gradient(0deg,rgba(4,6,10,0.92),rgba(4,6,10,0));z-index:5;pointer-events:none}
+.scrubWrap{pointer-events:auto;width:min(420px,calc(100vw - 24px));background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);border-radius:14px;padding:9px 13px;display:flex;align-items:center;gap:10px}
+.scrubWrap span{font-size:9px;letter-spacing:.14em;color:var(--muted);white-space:nowrap}
+.scrubWrap output{font-size:10px;font-weight:700;color:var(--ice);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+#timeSlider{flex:1;accent-color:var(--ice);cursor:pointer}
+.row{display:flex;justify-content:center;align-items:center;gap:7px;flex-wrap:wrap;pointer-events:auto}
+button{border:1px solid var(--line);background:var(--glass);color:var(--text);backdrop-filter:blur(14px);border-radius:11px;padding:9px 12px;font:inherit;font-size:10px;letter-spacing:.08em;cursor:pointer;transition:.15s}
+button:hover{border-color:rgba(143,228,255,0.6);background:rgba(20,28,40,0.8)}
+button.primary{background:linear-gradient(135deg,#b5f0ff,#69c6eb);color:#06121a;border-color:#d4f7ff;font-weight:800}
+button.active{border-color:var(--ice);color:var(--ice);background:rgba(143,228,255,0.14)}
+button:disabled{opacity:.55;cursor:wait}
+#toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(7,11,18,0.88);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:10px;letter-spacing:.15em;opacity:0;pointer-events:none;transition:.2s;z-index:9}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<video id="camVideo" autoplay muted playsinline></video>
+<div id="flash"></div>
+<div id="handRing"></div>
+
+<header>
+  <div class="brand">ENTROPY<small>REVERSE-ENTROPY MIRROR</small></div>
+  <div class="pill"><i class="dot" id="dot"></i><span id="status">STUDIO MIRROR · TOUCH</span></div>
+</header>
+
+<div id="banner">TAP OR SWIPE TO SHATTER · DRAG SLIDER TO REVERSE TIME</div>
+
+<div id="hud">
+  <div class="scrubWrap">
+    <span>ENTROPY</span>
+    <input id="timeSlider" type="range" min="0" max="1000" value="0">
+    <output id="timeVal">0%</output>
+  </div>
+  <div class="row">
+    <button class="primary" id="camBtn">◎ ENABLE MIRROR CAM</button>
+    <button id="shatterBtn">💥 SHATTER</button>
+    <button id="rewindBtn">⏪ REWIND</button>
+    <button id="tintBtn">◈ MIRROR</button>
+    <button id="flipBtn">⇄ CAM</button>
+    <button id="soundBtn" class="active">🔊 SFX</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const $ = s => document.querySelector(s);
+const canvas = $('#view');
+const video = $('#camVideo');
+const handRing = $('#handRing');
+const flashEl = $('#flash');
+
+const toast = msg => {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.style.opacity = 1;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.style.opacity = 0, 1400);
+};
+
+// --- Procedural Web Audio SFX (Glass Shatter + Reverse Time Snap) ---
+let audioCtx = null;
+let sfxEnabled = true;
+
+function ensureAudio() {
+  if (!sfxEnabled) return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playShatterSound() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  // Crisp high-frequency glass burst
+  const dur = 0.42;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const env = Math.pow(1 - i / data.length, 2.8);
+    data[i] = (Math.random() * 2 - 1) * env;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(1800, now);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.32, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  src.connect(hp).connect(gain).connect(ctx.destination);
+  src.start(now);
+
+  // Shimmering crystalline glass pings
+  [2100, 3150, 4420, 5680].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq + Math.random() * 260, now + idx * 0.018);
+    g.gain.setValueAtTime(0.055, now + idx * 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.32 + idx * 0.04);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now + idx * 0.018);
+    osc.stop(now + 0.4 + idx * 0.04);
+  });
+}
+
+function playRewindSnapSound() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  // Reverse-envelope vacuum whoosh into clean glass lock
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(180, now);
+  osc.frequency.exponentialRampToValueAtTime(1480, now + 0.18);
+  g.gain.setValueAtTime(0.005, now);
+  g.gain.exponentialRampToValueAtTime(0.18, now + 0.16);
+  g.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.25);
+}
+
+// --- Fallback Studio Reflection Texture (looks sleek before camera turns on) ---
+const fallbackCanvas = document.createElement('canvas');
+fallbackCanvas.width = 512;
+fallbackCanvas.height = 512;
+const fctx = fallbackCanvas.getContext('2d');
+const fallbackTex = new THREE.CanvasTexture(fallbackCanvas);
+fallbackTex.colorSpace = THREE.SRGBColorSpace;
+
+function updateFallbackTexture(t) {
+  const w = 512, h = 512;
+  const grad = fctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#0a111c');
+  grad.addColorStop(0.45, '#192a3d');
+  grad.addColorStop(0.75, '#0e1724');
+  grad.addColorStop(1, '#261a14');
+  fctx.fillStyle = grad;
+  fctx.fillRect(0, 0, w, h);
+
+  // Moving studio light streaks across the mirror
+  for (let i = 0; i < 3; i++) {
+    const x = w * (0.5 + 0.42 * Math.sin(t * (0.45 + i * 0.2) + i * 2.1));
+    const y = h * (0.5 + 0.35 * Math.cos(t * (0.35 + i * 0.15) + i));
+    const rg = fctx.createRadialGradient(x, y, 8, x, y, 220);
+    rg.addColorStop(0, i === 1 ? 'rgba(247,185,107,0.34)' : 'rgba(143,228,255,0.28)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    fctx.fillStyle = rg;
+    fctx.fillRect(0, 0, w, h);
+  }
+
+  // Crisp subtle geometric grid + center emblem
+  fctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  fctx.lineWidth = 1;
+  for (let g = 64; g < w; g += 64) {
+    fctx.beginPath(); fctx.moveTo(g, 0); fctx.lineTo(g, h); fctx.stroke();
+    fctx.beginPath(); fctx.moveTo(0, g); fctx.lineTo(w, g); fctx.stroke();
+  }
+  fctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  fctx.lineWidth = 2;
+  fctx.beginPath();
+  fctx.arc(w / 2, h / 2, 92 + Math.sin(t * 1.4) * 5, 0, Math.PI * 2);
+  fctx.stroke();
+  fctx.fillStyle = 'rgba(235,244,255,0.55)';
+  fctx.font = '700 22px Inter, sans-serif';
+  fctx.textAlign = 'center';
+  fctx.fillText('MIRROR', w / 2, h / 2 + 8);
+  fallbackTex.needsUpdate = true;
+}
+
+// --- Three.js Scene ---
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#04060a');
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 60);
+camera.position.set(0, 0, 5.0);
+
+let videoTex = null;
+let planeW = 1, planeH = 1;
+let shards = [];
+let shardMesh = null;
+let shardGeo = null;
+let shardMat = null;
+let tintMode = 0; // 0 = Mirror, 1 = Chrome Noir, 2 = Thermal
+
+function getFrustumSizeAtZ0() {
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const h = 2 * Math.tan(vFov / 2) * camera.position.z;
+  const w = h * camera.aspect;
+  return { w, h };
+}
+
+// Build organic jagged glass shards covering the exact viewport
+function buildMirrorShards() {
+  if (shardMesh) {
+    scene.remove(shardMesh);
+    shardGeo.dispose();
+  }
+  const { w, h } = getFrustumSizeAtZ0();
+  planeW = w;
+  planeH = h;
+
+  const cols = innerWidth < 600 ? 11 : 15;
+  const rows = innerWidth < 600 ? 17 : 11;
+
+  // Create jittered grid points (border stays pinned to edges for full-bleed mirror)
+  const pts = [];
+  for (let r = 0; r <= rows; r++) {
+    const row = [];
+    for (let c = 0; c <= cols; c++) {
+      let u = c / cols;
+      let v = r / rows;
+      if (c > 0 && c < cols) u += (Math.random() - 0.5) * (0.68 / cols);
+      if (r > 0 && r < rows) v += (Math.random() - 0.5) * (0.68 / rows);
+      row.push({
+        u, v,
+        x: (u - 0.5) * w,
+        y: (v - 0.5) * h
+      });
+    }
+    pts.push(row);
+  }
+
+  shards = [];
+  const positions = [];
+  const uvs = [];
+  const barys = [];
+  const normals = [];
+
+  function pushTri(a, b, c) {
+    const cx = (a.x + b.x + c.x) / 3;
+    const cy = (a.y + b.y + c.y) / 3;
+    const cu = (a.u + b.u + c.u) / 3;
+    const cv = (a.v + b.v + c.v) / 3;
+
+    // Local coordinates relative to shard centroid for crisp 3D tumbling
+    const localVerts = [
+      new THREE.Vector3(a.x - cx, a.y - cy, 0),
+      new THREE.Vector3(b.x - cx, b.y - cy, 0),
+      new THREE.Vector3(c.x - cx, c.y - cy, 0)
+    ];
+
+    const axis = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    const spin = (1.6 + Math.random() * 3.8) * (Math.random() < 0.5 ? -1 : 1);
+    const zPush = (Math.random() - 0.35) * 3.2; // some fly toward camera, some drift back
+    const drift = new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, 0);
+
+    shards.push({
+      cx, cy, cu, cv,
+      localVerts,
+      axis, spin, zPush, drift,
+      impactDelay: 0,
+      blastDir: new THREE.Vector3(cx, cy, 0).normalize()
+    });
+
+    positions.push(a.x, a.y, 0, b.x, b.y, 0, c.x, c.y, 0);
+    uvs.push(a.u, a.v, b.u, b.v, c.u, c.v);
+    barys.push(1, 0, 0, 0, 1, 0, 0, 0, 1);
+    normals.push(0, 0, 1, 0, 0, 1, 0, 0, 1);
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const p00 = pts[r][c];
+      const p10 = pts[r][c + 1];
+      const p01 = pts[r + 1][c];
+      const p11 = pts[r + 1][c + 1];
+      if (Math.random() < 0.5) {
+        pushTri(p00, p10, p11);
+        pushTri(p00, p11, p01);
+      } else {
+        pushTri(p00, p10, p01);
+        pushTri(p10, p11, p01);
+      }
+    }
+  }
+
+  shardGeo = new THREE.BufferGeometry();
+  shardGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  shardGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  shardGeo.setAttribute('aBary', new THREE.Float32BufferAttribute(barys, 3));
+  shardGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+
+  if (!shardMat) {
+    shardMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: {
+        uMap: { value: fallbackTex },
+        uEntropy: { value: 0 },
+        uTint: { value: 0 },
+        uUvScale: { value: new THREE.Vector2(1, 1) },
+        uUvOffset: { value: new THREE.Vector2(0, 0) },
+        uReversing: { value: 0 }
+      },
+      vertexShader: `
+        attribute vec3 aBary;
+        varying vec2 vUv;
+        varying vec3 vBary;
+        varying vec3 vNorm;
+        void main() {
+          vUv = uv;
+          vBary = aBary;
+          vNorm = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform sampler2D uMap;
+        uniform float uEntropy;
+        uniform float uTint;
+        uniform vec2 uUvScale;
+        uniform vec2 uUvOffset;
+        uniform float uReversing;
+        varying vec2 vUv;
+        varying vec3 vBary;
+        varying vec3 vNorm;
+
+        vec3 thermalPalette(float l) {
+          vec3 c0 = vec3(0.05, 0.04, 0.22);
+          vec3 c1 = vec3(0.55, 0.06, 0.58);
+          vec3 c2 = vec3(0.95, 0.32, 0.08);
+          vec3 c3 = vec3(1.0, 0.94, 0.55);
+          if (l < 0.33) return mix(c0, c1, l / 0.33);
+          if (l < 0.66) return mix(c1, c2, (l - 0.33) / 0.33);
+          return mix(c2, c3, (l - 0.66) / 0.34);
+        }
+
+        void main() {
+          vec2 sampleUv = clamp(vUv * uUvScale + uUvOffset, 0.002, 0.998);
+          vec3 col = texture2D(uMap, sampleUv).rgb;
+
+          if (uTint > 0.5 && uTint < 1.5) {
+            // Chrome Noir
+            float l = dot(col, vec3(0.299, 0.587, 0.114));
+            col = vec3(pow(l, 0.92)) * vec3(0.92, 0.98, 1.08);
+          } else if (uTint > 1.5) {
+            // Predator Thermal
+            float l = dot(col, vec3(0.299, 0.587, 0.114));
+            col = thermalPalette(clamp(l * 1.15, 0.0, 1.0));
+          }
+
+          // Specular glass glint as shards rotate in 3D
+          vec3 n = gl_FrontFacing ? vNorm : -vNorm;
+          vec3 lightDir1 = normalize(vec3(0.45, 0.65, 0.85));
+          vec3 lightDir2 = normalize(vec3(-0.6, -0.3, 0.7));
+          float spec1 = pow(max(dot(n, lightDir1), 0.0), 18.0);
+          float spec2 = pow(max(dot(n, lightDir2), 0.0), 14.0);
+          float tiltDark = mix(1.0, 0.72 + 0.28 * abs(n.z), smoothstep(0.0, 0.2, uEntropy));
+          col *= tiltDark;
+          col += vec3(0.85, 0.96, 1.0) * spec1 * 0.45 * smoothstep(0.0, 0.15, uEntropy);
+          col += vec3(1.0, 0.82, 0.62) * spec2 * 0.32 * smoothstep(0.0, 0.15, uEntropy);
+
+          // Razor-sharp glass bevel/crack lines along triangle edges when fractured
+          float edgeDist = min(min(vBary.x, vBary.y), vBary.z);
+          float crack = 1.0 - smoothstep(0.0, 0.032, edgeDist);
+          float edgeVis = smoothstep(0.003, 0.06, uEntropy);
+          vec3 edgeCol = mix(vec3(0.88, 0.96, 1.0), vec3(0.55, 0.92, 1.0), uReversing);
+          col = mix(col, edgeCol, crack * 0.58 * edgeVis);
+
+          // Subtle Tenet-blue inversion sheen while rewinding
+          col = mix(col, col * vec3(0.88, 0.98, 1.15), uReversing * 0.35);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+  }
+
+  shardMesh = new THREE.Mesh(shardGeo, shardMat);
+  scene.add(shardMesh);
+  setImpactPoint(0.5, 0.5);
+}
+
+function setImpactPoint(u, v) {
+  const ix = (u - 0.5) * planeW;
+  const iy = (v - 0.5) * planeH;
+  const maxDist = Math.hypot(planeW, planeH) * 0.85;
+  for (const s of shards) {
+    const dx = s.cx - ix;
+    const dy = s.cy - iy;
+    const d = Math.hypot(dx, dy);
+    s.impactDelay = (d / maxDist) * 0.32;
+    const len = d || 0.001;
+    s.blastDir.set(dx / len, dy / len, 0);
+  }
+}
+
+// --- Entropy State ---
+let entropy = 0.0;
+let targetEntropy = 0.0;
+let prevEntropy = 0.0;
+let reversingAmt = 0.0;
+let cameraActive = false;
+let facingMode = 'user';
+let stream = null;
+let tracker = null;
+let trackingBusy = false;
+let handRaf = 0;
+let lastHandPos = null;
+let lastHandTime = 0;
+let handCooldown = 0;
+
+const _q = new THREE.Quaternion();
+const _v = new THREE.Vector3();
+const _n = new THREE.Vector3();
+
+function updateVideoAspectCover() {
+  if (!cameraActive || !video.videoWidth || !video.videoHeight) {
+    shardMat.uniforms.uUvScale.value.set(1, 1);
+    shardMat.uniforms.uUvOffset.value.set(0, 0);
+    return;
+  }
+  const vidAspect = video.videoWidth / video.videoHeight;
+  const scrAspect = innerWidth / innerHeight;
+  let sx = 1, sy = 1;
+  if (vidAspect > scrAspect) {
+    sx = scrAspect / vidAspect;
+  } else {
+    sy = vidAspect / scrAspect;
+  }
+  if (facingMode === 'user') {
+    shardMat.uniforms.uUvScale.value.set(-sx, sy);
+    shardMat.uniforms.uUvOffset.value.set(0.5 + sx * 0.5, 0.5 - sy * 0.5);
+  } else {
+    shardMat.uniforms.uUvScale.value.set(sx, sy);
+    shardMat.uniforms.uUvOffset.value.set(0.5 - sx * 0.5, 0.5 - sy * 0.5);
+  }
+}
+
+function triggerShatter(u = 0.5, v = 0.5) {
+  setImpactPoint(u, v);
+  targetEntropy = 1.0;
+  flashEl.style.opacity = 0.35;
+  setTimeout(() => flashEl.style.opacity = 0, 90);
+  playShatterSound();
+  $('#banner').textContent = 'SHATTERED · PINCH OR DRAG SLIDER LEFT TO REVERSE ENTROPY';
+  $('#banner').className = 'shattered';
+}
+
+function triggerRewind() {
+  targetEntropy = 0.0;
+  $('#banner').textContent = 'REVERSING ENTROPY · REASSEMBLING REFLECTION';
+  $('#banner').className = 'reversing';
+}
+
+function updateShards(e, t) {
+  const pos = shardGeo.attributes.position.array;
+  const norm = shardGeo.attributes.normal.array;
+
+  for (let i = 0; i < shards.length; i++) {
+    const s = shards[i];
+    // Local shard progress includes shockwave delay from impact point
+    const localE = THREE.MathUtils.clamp((e - s.impactDelay) / (1.0 - s.impactDelay), 0, 1);
+    const ease = localE * localE * (3 - 2 * localE);
+    const blast = Math.pow(localE, 0.78);
+
+    // Zero-G suspension float when shattered
+    const floatY = Math.sin(t * 1.4 + i * 0.7) * 0.09 * ease;
+    const floatX = Math.cos(t * 1.1 + i * 0.5) * 0.07 * ease;
+
+    const ox = s.cx + (s.blastDir.x * 1.35 + s.drift.x) * blast + floatX;
+    const oy = s.cy + (s.blastDir.y * 1.35 + s.drift.y) * blast + floatY;
+    const oz = s.zPush * blast;
+
+    _q.setFromAxisAngle(s.axis, s.spin * ease);
+    _n.set(0, 0, 1).applyQuaternion(_q);
+
+    const base = i * 9;
+    for (let k = 0; k < 3; k++) {
+      _v.copy(s.localVerts[k]).applyQuaternion(_q);
+      pos[base + k * 3] = ox + _v.x;
+      pos[base + k * 3 + 1] = oy + _v.y;
+      pos[base + k * 3 + 2] = oz + _v.z;
+
+      norm[base + k * 3] = _n.x;
+      norm[base + k * 3 + 1] = _n.y;
+      norm[base + k * 3 + 2] = _n.z;
+    }
+  }
+  shardGeo.attributes.position.needsUpdate = true;
+  shardGeo.attributes.normal.needsUpdate = true;
+  shardMat.uniforms.uEntropy.value = e;
+}
+
+// --- Pointer / Touch Interaction ---
+let ptrStart = null;
+canvas.addEventListener('pointerdown', e => {
+  if (e.target.closest('button,.scrubWrap')) return;
+  ensureAudio();
+  ptrStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (!ptrStart) return;
+  const dx = e.clientX - ptrStart.x;
+  const dy = e.clientY - ptrStart.y;
+  const dist = Math.hypot(dx, dy);
+  const u = e.clientX / innerWidth;
+  const v = 1 - e.clientY / innerHeight;
+  if (dist < 18 || dist > 35) {
+    if (targetEntropy < 0.25) triggerShatter(u, v);
+    else if (dist < 18) triggerRewind();
+    else triggerShatter(u, v);
+  }
+  ptrStart = null;
+});
+
+// UI Controls
+$('#timeSlider').oninput = e => {
+  ensureAudio();
+  targetEntropy = e.target.value / 1000;
+};
+$('#shatterBtn').onclick = () => { ensureAudio(); triggerShatter(0.5, 0.5); };
+$('#rewindBtn').onclick = () => { ensureAudio(); triggerRewind(); };
+$('#soundBtn').onclick = e => {
+  sfxEnabled = !sfxEnabled;
+  e.currentTarget.classList.toggle('active', sfxEnabled);
+  e.currentTarget.textContent = sfxEnabled ? '🔊 SFX' : '🔇 MUTED';
+};
+
+const tintNames = ['◈ MIRROR', '◐ NOIR', '🔥 THERMAL'];
+$('#tintBtn').onclick = e => {
+  tintMode = (tintMode + 1) % 3;
+  shardMat.uniforms.uTint.value = tintMode;
+  e.currentTarget.textContent = tintNames[tintMode];
+  toast(tintNames[tintMode].slice(2) + ' MODE');
+};
+
+// --- Camera & MediaPipe Hand Tracking ---
+async function startStream() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+    audio: false
+  });
+  video.srcObject = stream;
+  await video.play();
+  if (!videoTex) {
+    videoTex = new THREE.VideoTexture(video);
+    videoTex.colorSpace = THREE.SRGBColorSpace;
+    videoTex.minFilter = THREE.LinearFilter;
+    videoTex.magFilter = THREE.LinearFilter;
+  }
+  shardMat.uniforms.uMap.value = videoTex;
+  cameraActive = true;
+  updateVideoAspectCover();
+}
+
+$('#flipBtn').onclick = async () => {
+  facingMode = facingMode === 'user' ? 'environment' : 'user';
+  if (cameraActive) {
+    try {
+      await startStream();
+      toast(facingMode === 'user' ? 'FRONT MIRROR' : 'REAR CAMERA');
+    } catch {
+      toast('COULD NOT SWITCH CAMERA');
+    }
+  } else {
+    toast('NEXT CAM: ' + (facingMode === 'user' ? 'FRONT' : 'REAR'));
+  }
+};
+
+async function createTracker(vision, files) {
+  const modelUrl = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  try {
+    return await vision.HandLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
+      runningMode: 'VIDEO',
+      numHands: 2
+    });
+  } catch {
+    return await vision.HandLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+      runningMode: 'VIDEO',
+      numHands: 2
+    });
+  }
+}
+
+function handLoop() {
+  if (!cameraActive || !tracker) return;
+  handRaf = requestAnimationFrame(handLoop);
+  if (video.readyState < 2 || trackingBusy) return;
+  trackingBusy = true;
+
+  try {
+    const now = performance.now();
+    const res = tracker.detectForVideo(video, now);
+    const hands = res.landmarks || [];
+
+    if (hands.length >= 2) {
+      // Two hands: distance directly controls entropy!
+      const h1 = hands[0][9], h2 = hands[1][9];
+      const span = Math.hypot(h1.x - h2.x, h1.y - h2.y);
+      const mapped = THREE.MathUtils.clamp((span - 0.16) / 0.45, 0, 1);
+      targetEntropy = mapped;
+      handRing.style.opacity = 0;
+      $('#banner').textContent = mapped < 0.15
+        ? 'TWO HANDS TOGETHER · REALITY RESTORED'
+        : 'TWO HANDS · SPREAD TO SHATTER · CLAP TO REWIND';
+      $('#banner').className = mapped < entropy ? 'reversing' : 'shattered';
+    } else if (hands.length === 1) {
+      const l = hands[0];
+      const mx = (l[4].x + l[8].x) * 0.5;
+      const my = (l[4].y + l[8].y) * 0.5;
+      const sx = (facingMode === 'user' ? (1 - mx) : mx) * innerWidth;
+      const sy = my * innerHeight;
+      const pinch = Math.hypot(l[4].x - l[8].x, l[4].y - l[8].y);
+
+      handRing.style.opacity = 0.85;
+      handRing.style.left = sx + 'px';
+      handRing.style.top = sy + 'px';
+      const ringScale = THREE.MathUtils.clamp(pinch * 7.5, 0.45, 1.7);
+      handRing.style.transform = `translate(-50%,-50%) scale(${ringScale.toFixed(2)})`;
+
+      // Fast swipe detection to shatter from hand position
+      if (lastHandPos && now > handCooldown) {
+        const dt = Math.max(16, now - lastHandTime);
+        const speed = Math.hypot(sx - lastHandPos.x, sy - lastHandPos.y) / dt;
+        if (speed > 1.35 && targetEntropy < 0.4) {
+          triggerShatter(sx / innerWidth, 1 - sy / innerHeight);
+          handCooldown = now + 700;
+        }
+      }
+      lastHandPos = { x: sx, y: sy };
+      lastHandTime = now;
+
+      // Once shattered (or actively pinching), pinch distance scrubs entropy smoothly!
+      if (pinch < 0.065) {
+        // Pinch closed = Reverse Entropy!
+        targetEntropy = Math.max(0, targetEntropy - 0.045);
+        handRing.style.borderColor = '#8fe4ff';
+        $('#banner').textContent = 'PINCH CLOSED · REVERSING ENTROPY';
+        $('#banner').className = 'reversing';
+      } else if (entropy > 0.06) {
+        // Open hand gently maps pinch openness to suspension level
+        const desired = THREE.MathUtils.clamp((pinch - 0.065) / 0.16, 0, 1);
+        targetEntropy += (desired - targetEntropy) * 0.14;
+        handRing.style.borderColor = '#f7b96b';
+        $('#banner').textContent = 'PINCH CLOSER TO REWIND · OPEN TO SUSPEND SHARDS';
+        $('#banner').className = 'shattered';
+      } else {
+        handRing.style.borderColor = '#ffffff88';
+        $('#banner').textContent = 'SWIPE FAST TO SHATTER · TWO HANDS TO SCRUB TIME';
+        $('#banner').className = '';
+      }
+    } else {
+      handRing.style.opacity = 0;
+      lastHandPos = null;
+    }
+  } catch (err) {
+    console.warn(err);
+  } finally {
+    trackingBusy = false;
+  }
+}
+
+$('#camBtn').onclick = async () => {
+  ensureAudio();
+  const btn = $('#camBtn');
+  if (cameraActive) {
+    cameraActive = false;
+    cancelAnimationFrame(handRaf);
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    shardMat.uniforms.uMap.value = fallbackTex;
+    updateVideoAspectCover();
+    handRing.style.opacity = 0;
+    $('#dot').classList.remove('live', 'rev', 'warn');
+    $('#status').textContent = 'STUDIO MIRROR · TOUCH';
+    btn.textContent = '◎ ENABLE MIRROR CAM';
+    return;
+  }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('#dot').classList.add('warn');
+    $('#status').textContent = 'HTTPS REQUIRED';
+    toast('OPEN OVER HTTPS / GITHUB PAGES');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'STARTING MIRROR…';
+  try {
+    await startStream();
+    if (!tracker) {
+      btn.textContent = 'LOADING HAND AI…';
+      const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+      const files = await vision.FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+      tracker = await createTracker(vision, files);
+    }
+    $('#dot').classList.remove('warn');
+    $('#dot').classList.add('live');
+    $('#status').textContent = 'LIVE MIRROR · HANDS';
+    btn.textContent = '■ STOP CAM';
+    btn.disabled = false;
+    toast('SWIPE FAST TO SHATTER · PINCH TO REWIND');
+    handLoop();
+  } catch (e) {
+    console.error(e);
+    $('#dot').classList.add('warn');
+    $('#status').textContent = 'CAMERA UNAVAILABLE';
+    btn.disabled = false;
+    btn.textContent = 'RETRY CAM';
+    toast('CHECK CAMERA PERMISSION');
+  }
+};
+
+// --- Init & Render Loop ---
+buildMirrorShards();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+  buildMirrorShards();
+  updateVideoAspectCover();
+});
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  if (!cameraActive) updateFallbackTexture(t);
+  else updateVideoAspectCover();
+
+  // Smooth spring interpolation of entropy
+  const diff = targetEntropy - entropy;
+  entropy += diff * (diff < 0 ? 0.11 : 0.14);
+  if (Math.abs(entropy) < 0.002 && targetEntropy === 0) entropy = 0;
+
+  // Detect snap-back completion for crisp reverse-entropy sound + status
+  if (prevEntropy > 0.03 && entropy <= 0.005) {
+    playRewindSnapSound();
+    $('#banner').textContent = 'TIME RESTORED · SWIPE OR TAP TO SHATTER AGAIN';
+    $('#banner').className = '';
+  }
+
+  const isReversing = (entropy < prevEntropy - 0.0015) ? 1.0 : 0.0;
+  reversingAmt += (isReversing - reversingAmt) * 0.18;
+  shardMat.uniforms.uReversing.value = reversingAmt;
+
+  if (cameraActive) {
+    $('#dot').classList.toggle('rev', reversingAmt > 0.25);
+  }
+
+  $('#timeSlider').value = Math.round(entropy * 1000);
+  $('#timeVal').textContent = Math.round(entropy * 100) + '%';
+
+  updateShards(entropy, t);
+  prevEntropy = entropy;
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
